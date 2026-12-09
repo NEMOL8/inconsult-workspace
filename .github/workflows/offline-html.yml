@@ -1,0 +1,39 @@
+name: Добавить HTML в офлайн-релиз
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/offline-html.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Извлечь автономные HTML и добавить в релиз
+        shell: bash
+        run: |
+          gh release download offline-v1 --repo "$GITHUB_REPOSITORY" --pattern '*.zip'
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          files = [
+              ('_._2.1.zip', 'Проверка_заявок_2.1.html', 'Proverka_zayavok_2.1.html'),
+              ('Proverka_zayavok_na_AP_0.5-alpha.39.zip', 'Proverka_zayavok_na_AP_0.5-alpha.39.html', 'Proverka_zayavok_na_AP_0.5-alpha.39.html'),
+          ]
+          for filename, entry, output in files:
+              with ZipFile(filename, metadata_encoding='cp866') as archive:
+                  matches = [name for name in archive.namelist()
+                             if name.count('/') == 1 and name.split('/')[-1] == entry]
+                  if len(matches) != 1:
+                      raise ValueError(f'Expected one HTML in {filename}')
+                  Path(output).write_bytes(archive.read(matches[0]))
+          PY
+          for asset in Proverka_zayavok_2.1.html Proverka_zayavok_na_AP_0.5-alpha.39.html; do
+            if ! gh release view offline-v1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
+              gh release upload offline-v1 "$asset" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
